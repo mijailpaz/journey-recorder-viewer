@@ -216,6 +216,11 @@ export const applyTraceFilters = (
       filteredEvents.push(event)
       return
     }
+    // Always keep manual requests visible (they were explicitly added by the user).
+    if (event.type === 'manual' || event.initiator === 'manual') {
+      filteredEvents.push(event)
+      return
+    }
     const matchedGroupId = matchEventAgainstGroups(event, activeGroups)
     if (matchedGroupId) {
       ignoredCounts[matchedGroupId] = (ignoredCounts[matchedGroupId] || 0) + 1

@@ -34,6 +34,7 @@ export const Track = memo(
                   className={`${isPinned ? 'h-3 w-[2px]' : 'h-6 w-[3px]'} cursor-pointer rounded-full transition group-hover:brightness-150 ${colorClass} ${
                     event.timestamp != null && onMarkerClick ? 'hover:scale-110' : ''
                   }`}
+                  style={event.color ? { backgroundColor: event.color } : undefined}
                   title={event.label}
                   onClick={() => {
                     if (onMarkerClick) {

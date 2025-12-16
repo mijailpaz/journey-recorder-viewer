@@ -55,6 +55,11 @@ export interface TraceEvent {
   targetPath?: string
   targetQs?: string | null
   initiator?: string
+  /**
+   * Optional explicit caller/source participant for request events.
+   * Use this for manual requests that represent backend-to-backend calls.
+   */
+  callerHost?: string
   method?: string
   status?: number
   statusText?: string

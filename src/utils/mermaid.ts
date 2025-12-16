@@ -276,11 +276,12 @@ export const generateMermaidFromTrace = (events?: TraceEvent[] | null): string =
       if (event.id !== undefined) {
         lines.push(`  %%${event.id}`)
       }
-      lines.push(`  ${currentHost}->>${requestLine.host}: ${requestLine.description}`)
+      const caller = event.callerHost ? normalizeHost(event.callerHost) : currentHost
+      lines.push(`  ${caller}->>${requestLine.host}: ${requestLine.description}`)
       if (!requestLine.skipResponse) {
         const status = event.status ?? 'unknown'
         const statusText = (event.statusText || '').trim()
-        lines.push(`  ${requestLine.host}-->>${currentHost}: ${status}${statusText ? ` ${statusText}` : ''}`)
+        lines.push(`  ${requestLine.host}-->>${caller}: ${status}${statusText ? ` ${statusText}` : ''}`)
       }
       hasOutput = true
     }
