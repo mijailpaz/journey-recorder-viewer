@@ -13,6 +13,7 @@ import {
   PinOff,
   RotateCcw,
   Search,
+  Plus,
   Trash2,
 } from 'lucide-react'
 
@@ -36,6 +37,7 @@ import { DetailChip, EventNumberBadge, TrackSkeleton, JourneyHeaderSkeleton, Met
 import { EventEditDialog } from './dialogs/EventEditDialog'
 import { EventDetailsDialog } from './dialogs/EventDetailsDialog'
 import { AddFilterDialog } from './dialogs/AddFilterDialog'
+import { ImportCurlDialog } from './dialogs/ImportCurlDialog'
 
 // Re-export types for consumers
 export type { TimelineMarker, FilterGroupOption, JourneyEventEditorProps, JourneyPanelProps }
@@ -57,6 +59,8 @@ const JourneyPanel = memo(
     isAutoZoomEnabled = false,
     onToggleAutoZoom,
     eventEditor,
+    onImportCurlRequest,
+    importCallerOptions,
     onPinnedHeightChange,
     allMarkers,
     activeMarkerIndex,
@@ -68,6 +72,7 @@ const JourneyPanel = memo(
     const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
     const [isDetailsDialogOpen, setIsDetailsDialogOpen] = useState(false)
     const [isFilterDialogOpen, setIsFilterDialogOpen] = useState(false)
+    const [isImportCurlDialogOpen, setIsImportCurlDialogOpen] = useState(false)
     const panelRef = useRef<HTMLDivElement | null>(null)
 
     const measuredHeight = usePanelHeight(panelRef, isPinned ? onPinnedHeightChange : undefined)
@@ -261,6 +266,17 @@ const JourneyPanel = memo(
                             >
                               <Edit2 size={iconSize} />
                             </button>
+                            {onImportCurlRequest && (
+                              <button
+                                type="button"
+                                onClick={() => setIsImportCurlDialogOpen(true)}
+                                className={`${baseButtonClass} border-purple-400/40 text-purple-200 hover:bg-purple-500/10`}
+                                aria-label="Add manual request from cURL"
+                                title="Add manual request from cURL"
+                              >
+                                <Plus size={iconSize} />
+                              </button>
+                            )}
                             {onAddFilter && filterGroups && (
                               <button
                                 type="button"
@@ -416,6 +432,20 @@ const JourneyPanel = memo(
               setIsFilterDialogOpen(false)
             }}
             onClose={() => setIsFilterDialogOpen(false)}
+          />
+        )}
+
+        {isImportCurlDialogOpen && marker && onImportCurlRequest && (
+          <ImportCurlDialog
+            callerOptions={importCallerOptions}
+            onImport={(curlText, callerHost) => {
+              const result = onImportCurlRequest(marker, curlText, callerHost)
+              if (result.ok) {
+                setIsImportCurlDialogOpen(false)
+              }
+              return result
+            }}
+            onClose={() => setIsImportCurlDialogOpen(false)}
           />
         )}
       </>

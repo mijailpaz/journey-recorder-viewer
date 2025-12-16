@@ -21,6 +21,7 @@ import TraceSettingsPanel from './components/TraceSettingsPanel'
 import VideoPanel from './components/VideoPanel'
 import type { TraceEvent, TraceFile } from './types/trace'
 import generateMermaidFromTrace from './utils/mermaid'
+import { buildManualRequestEventFromCurl } from './utils/curlImporter'
 import {
   applyTraceFilters,
   createDefaultFilterSettings,
@@ -47,6 +48,22 @@ const generateInternalId = (seed: number) => {
     return crypto.randomUUID()
   }
   return `jr-${Date.now()}-${seed}-${Math.random().toString(36).slice(2)}`
+}
+
+const getNextNumericEventId = (events: TraceEvent[]) => {
+  let max = 0
+  events.forEach((event) => {
+    const raw = event.id
+    if (typeof raw === 'number' && Number.isFinite(raw)) {
+      max = Math.max(max, raw)
+    } else if (typeof raw === 'string') {
+      const n = Number(raw)
+      if (Number.isFinite(n)) {
+        max = Math.max(max, n)
+      }
+    }
+  })
+  return max + 1
 }
 
 const ensureInternalIds = (trace: TraceFile): TraceFile => {
@@ -248,8 +265,14 @@ const computeTimeline = (
     const label = event.label ?? event.text ?? event.path ?? event.method ?? event.kind
     const isInteractionEvent =
       event.kind === 'click' || event.kind === 'navigation' || event.kind === 'spa-navigation'
-    const color = isInteractionEvent ? '#f5d742' : '#4aa3ff'
-    const currentHost = event.kind === 'request' ? getCurrentHostForRequest(event) : 'WebApp'
+    const isManualRequest = event.kind === 'request' && (event.type === 'manual' || event.initiator === 'manual')
+    const color = isInteractionEvent ? '#f5d742' : isManualRequest ? '#a855f7' : '#4aa3ff'
+    const currentHost =
+      event.kind === 'request'
+        ? event.callerHost
+          ? normalizeHost(event.callerHost)
+          : getCurrentHostForRequest(event)
+        : 'WebApp'
     const participants = deriveParticipants(event, currentHost)
     const eventKey = getEventInternalId(event, getEventKey(event, index))
     const markerId = getEventInternalId(event, `${event.kind}-${event.id ?? index}`)
@@ -320,6 +343,26 @@ function App() {
     () => applyEventOverridesToEvents(loadedTraceFile?.events ?? [], eventOverrides),
     [loadedTraceFile, eventOverrides],
   )
+
+  const importCallerOptions = useMemo(() => {
+    const events = loadedTraceFile?.events ?? []
+    const values = new Set<string>()
+    events.forEach((event) => {
+      const push = (v?: string | null) => {
+        const trimmed = (v ?? '').trim()
+        if (!trimmed) return
+        values.add(trimmed.replace(/^www\./i, ''))
+      }
+      push(event.host)
+      push(event.targetHost)
+      push(event.previousHost)
+      // include explicit callers already present on requests
+      // (helps when adding multiple manual backend-to-backend calls)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      push((event as any).callerHost)
+    })
+    return Array.from(values).sort((a, b) => a.localeCompare(b))
+  }, [loadedTraceFile])
 
   const filterResult = useMemo(
     () => applyTraceFilters(manualEvents, filterSettings),
@@ -712,6 +755,63 @@ function App() {
     [videoAnchorTs, videoDurationMs],
   )
 
+  const insertManualRequestFromCurl = useCallback(
+    (
+      targetMarker: TimelineMarker,
+      curlText: string,
+      callerHost?: string,
+    ): { ok: true } | { ok: false; error: string } => {
+      if (!loadedTraceFile?.events || loadedTraceFile.events.length === 0) {
+        return { ok: false, error: 'Load a trace JSON file first.' }
+      }
+      const targetEvent = targetMarker.event
+      if (!targetEvent?.jrInternalId) {
+        return { ok: false, error: 'Select an event first.' }
+      }
+
+      const events = loadedTraceFile.events
+      const targetIndex = events.findIndex((e) => e.jrInternalId === targetEvent.jrInternalId)
+      if (targetIndex === -1) {
+        return { ok: false, error: 'Could not locate the selected event in the trace.' }
+      }
+
+      const tsCandidate =
+        typeof targetMarker.timestamp === 'number'
+          ? targetMarker.timestamp
+          : typeof targetEvent.ts === 'number'
+            ? targetEvent.ts
+            : Date.now()
+
+      const nextId = getNextNumericEventId(events)
+      const jrInternalId = generateInternalId(nextId)
+
+      let newEvent: TraceEvent
+      try {
+        newEvent = buildManualRequestEventFromCurl(curlText, {
+          ts: tsCandidate,
+          jrInternalId,
+          id: nextId,
+          callerHost,
+        })
+      } catch (e) {
+        return { ok: false, error: e instanceof Error ? e.message : 'Invalid cURL command.' }
+      }
+
+      setLoadedTraceFile((prev) => {
+        if (!prev?.events) return prev
+        const prevEvents = prev.events
+        const idx = prevEvents.findIndex((e) => e.jrInternalId === targetEvent.jrInternalId)
+        if (idx === -1) return prev
+        const nextEvents = [...prevEvents.slice(0, idx + 1), newEvent, ...prevEvents.slice(idx + 1)]
+        return { ...prev, events: nextEvents }
+      })
+
+      setToast({ message: 'Manual request added to trace.', type: 'success' })
+      return { ok: true }
+    },
+    [loadedTraceFile],
+  )
+
   const handleNavigate = useCallback(
     (direction: 'prev' | 'next') => {
       if (combinedMarkers.length === 0) {
@@ -965,6 +1065,8 @@ function App() {
         reset: resetEventChanges,
         getOriginalEvent: getOriginalEventFor,
       }}
+      onImportCurlRequest={insertManualRequestFromCurl}
+      importCallerOptions={importCallerOptions}
       onPinnedHeightChange={setPinnedJourneyHeight}
       allMarkers={combinedMarkers}
       activeMarkerIndex={activeMarkerIndex}

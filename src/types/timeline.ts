@@ -50,6 +50,12 @@ export type JourneyPanelProps = {
   isAutoZoomEnabled?: boolean
   onToggleAutoZoom?: () => void
   eventEditor?: JourneyEventEditorProps
+  onImportCurlRequest?: (
+    marker: TimelineMarker,
+    curlText: string,
+    callerHost?: string,
+  ) => { ok: true } | { ok: false; error: string }
+  importCallerOptions?: string[]
   onPinnedHeightChange?: (height: number) => void
   allMarkers?: TimelineMarker[]
   activeMarkerIndex?: number
